@@ -1,0 +1,1 @@
+{"quant_type": "nf4", "blocksize": 64, "dtype": "bfloat16", "shape": [8192, 2048], "nested_blocksize": 256, "nested_dtype": "float32", "nested_offset": 0.042122114449739456}

@@ -95,6 +95,7 @@ class StartCaseResponse(BaseModel):
     sessionId: str
     case: str
     symptoms: str
+    standard: str  # Add this
     sources: List[Dict[str, str]]
 
 
@@ -237,6 +238,7 @@ async def start_case(request: StartCaseRequest):
             sessionId=session_id,
             case=patient_case,
             symptoms=symptoms[:300] + "...",
+            standard=standard_data,  # Add this
             sources=[
                 {
                     'file': doc.metadata.get('source_file', ''),

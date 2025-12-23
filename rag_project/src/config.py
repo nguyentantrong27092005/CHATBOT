@@ -5,7 +5,7 @@ load_dotenv()
 
 class Config:
     # SỬA ĐƯỜNG DẪN LẠI NHA 
-    BASE_DIR = r"D:\Storage\rag_project"
+    BASE_DIR = r"D:\chatbot_med\medchat\huy_chabot\rag_project"
     DATA_DIR = f"{BASE_DIR}/data"
     CHUNK_FILES = [
         f"{DATA_DIR}/BoYTe200_v3.json",

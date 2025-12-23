@@ -48,9 +48,11 @@ export interface EvaluationResult {
 
 class RagService {
   private baseUrl: string;
+  private sessionCache: Map<string, { case: string; standard: string }>;
 
   constructor() {
     this.baseUrl = RAG_API_URL;
+    this.sessionCache = new Map();
   }
 
   /**
@@ -165,6 +167,12 @@ class RagService {
       const data = await response.json();
       console.log('[ragService] generateCase data:', data);
       
+      // Cache session data for SLM chat
+      this.sessionCache.set(data.sessionId, {
+        case: data.case,
+        standard: data.standard || '' // Backend should return this
+      });
+      
       return {
         case: data.case,
         symptoms: data.symptoms,
@@ -222,6 +230,13 @@ class RagService {
         : JSON.stringify(data.evaluation, null, 2),
       sources: data.sources || []
     };
+  }
+
+  /**
+   * Get session data for SLM chat (cached from generateCase)
+   */
+  getSessionData(sessionId: string): { case: string; standard: string } | null {
+    return this.sessionCache.get(sessionId) || null;
   }
 
   /**

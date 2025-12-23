@@ -3,6 +3,7 @@ import { Message, TrainingSession, CaseConfig, DiagnosisSubmission, RAGDiagnosis
 import { MIN_INTERACTION_TURNS, CLINICAL_SYSTEMS, DIFFICULTY_LEVELS, DISEASE_CATEGORIES, COMMON_DISEASES } from './constants';
 import { sendMessageStream, generateCase, evaluateSession } from './services/geminiService';
 import { ragService, Disease } from './services/ragService';
+import { slmService } from './services/slmService';
 import Sidebar from './components/Sidebar';
 import MessageBubble from './components/MessageBubble';
 import InputArea from './components/InputArea';
@@ -162,6 +163,12 @@ const App: React.FC = () => {
       const result = await ragService.generateCase(disease.name, ragBackendSessionId);
       console.log('[RAG] generateCase result:', result);
       
+      // Cache session data locally as well
+      const sessionData = {
+        case: result.case,
+        standard: result.standard || ''
+      };
+      
       const initialMessage: Message = {
         id: Date.now().toString(),
         role: 'model',
@@ -254,28 +261,85 @@ const App: React.FC = () => {
     ));
 
     try {
-      const historyMessages = currentSession.messages;
-      
-      await sendMessageStream(
-        historyMessages, 
-        text, 
-        (chunkText) => {
-          setSessions(prev => prev.map(s => {
-            if (s.id === currentSessionId) {
-              const updatedMessages = s.messages.map(m => {
-                if (m.id === botMsgId) {
-                  return { ...m, content: m.content + chunkText };
-                }
-                return m;
-              });
-              return { ...s, messages: updatedMessages };
-            }
-            return s;
+      // Check if RAG mode → use SLM, else use Gemini
+      if (currentSession.isRAGMode && currentSession.ragSessionId) {
+        console.log('[App] Using SLM for RAG mode chat');
+        
+        // Get case and standard from ragService cache
+        const ragSessionData = ragService.getSessionData(currentSession.ragSessionId);
+        
+        if (!ragSessionData) {
+          console.error('[App] RAG session data not found in cache');
+          throw new Error('RAG session data not found');
+        }
+        
+        console.log('[App] RAG session data:', {
+          caseLength: ragSessionData.case?.length,
+          standardLength: ragSessionData.standard?.length
+        });
+        
+        // Convert messages to SLM format
+        const slmMessages = currentSession.messages
+          .filter(m => !m.isError && m.content.trim() !== '' && m.id !== botMsgId)
+          .map(m => ({
+            role: m.role === 'user' ? 'user' as const : 'assistant' as const,
+            content: m.content
           }));
-        },
-        currentSession.patientInfo // Pass patient context
-      );
+        
+        // Add current user message
+        slmMessages.push({
+          role: 'user',
+          content: text
+        });
+        
+        // Call SLM with streaming
+        await slmService.chatStream(
+          currentSession.ragSessionId,
+          ragSessionData.case,
+          ragSessionData.standard,
+          slmMessages,
+          (token) => {
+            setSessions(prev => prev.map(s => {
+              if (s.id === currentSessionId) {
+                const updatedMessages = s.messages.map(m => {
+                  if (m.id === botMsgId) {
+                    return { ...m, content: m.content + token };
+                  }
+                  return m;
+                });
+                return { ...s, messages: updatedMessages };
+              }
+              return s;
+            }));
+          }
+        );
+      } else {
+        // AI mode - use Gemini
+        console.log('[App] Using Gemini for AI mode chat');
+        const historyMessages = currentSession.messages;
+        
+        await sendMessageStream(
+          historyMessages, 
+          text, 
+          (chunkText) => {
+            setSessions(prev => prev.map(s => {
+              if (s.id === currentSessionId) {
+                const updatedMessages = s.messages.map(m => {
+                  if (m.id === botMsgId) {
+                    return { ...m, content: m.content + chunkText };
+                  }
+                  return m;
+                });
+                return { ...s, messages: updatedMessages };
+              }
+              return s;
+            }));
+          },
+          currentSession.patientInfo // Pass patient context
+        );
+      }
     } catch (error) {
+      console.error('[App] Chat error:', error);
       setSessions(prev => prev.map(s => {
         if (s.id === currentSessionId) {
           const updatedMessages = s.messages.map(m => {
